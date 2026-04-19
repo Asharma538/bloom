@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bloom Filters</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&display=swap');
+
+  :root {
+    --ink: #0f0e0c;
+    --paper: #f5f0e8;
+    --warm: #e8e0cc;
+    --accent: #c94f1a;
+    --accent2: #2a6e8c;
+    --accent3: #4a8c2a;
+    --muted: #7a7060;
+    --bit-off: #d8d0bc;
+    --bit-on: #c94f1a;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  /* HEADER */
+  .header {
+    border-bottom: 2px solid var(--ink);
+    padding: 2.5rem 3rem 2rem;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    gap: 2rem;
+  }
+
+  .header-left {}
+
+  .kicker {
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 0.6rem;
+  }
+
+  h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(2.5rem, 6vw, 4.5rem);
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  h1 em {
+    font-style: italic;
+    color: var(--accent);
+  }
+
+  .tagline {
+    margin-top: 0.8rem;
+    font-size: 0.75rem;
+    color: var(--muted);
+    max-width: 42ch;
+    line-height: 1.7;
+  }
+
+  .meta {
+    text-align: right;
+    font-size: 0.65rem;
+    color: var(--muted);
+    line-height: 2;
+  }
+
+  /* LAYOUT */
+  .content {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    min-height: calc(100vh - 160px);
+  }
+
+  .left-col {
+    border-right: 2px solid var(--ink);
+    padding: 2.5rem 3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 2.5rem;
+  }
+
+  .right-col {
+    padding: 2.5rem 3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 2.5rem;
+  }
+
+  /* SECTION HEADERS */
+  .section-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 1px solid var(--warm);
+    padding-bottom: 0.5rem;
+    margin-bottom: 1rem;
+  }
+
+  /* BIT ARRAY */
+  .bit-row {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .bit {
+    width: 28px;
+    height: 28px;
+    border: 1.5px solid var(--bit-off);
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.65rem;
+    color: var(--bit-off);
+    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    position: relative;
+    cursor: default;
+  }
+
+  .bit.on {
+    background: var(--bit-on);
+    border-color: var(--bit-on);
+    color: white;
+    transform: scale(1.08);
+  }
+
+  .bit.highlight {
+    box-shadow: 0 0 0 2.5px var(--accent2);
+    border-color: var(--accent2);
+  }
+
+  .bit.false-positive {
+    box-shadow: 0 0 0 2.5px var(--accent3);
+  }
+
+  /* INDEX LABELS */
+  .bit-indices {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+  }
+
+  .bit-index {
+    width: 28px;
+    text-align: center;
+    font-size: 0.5rem;
+    color: var(--muted);
+  }
+
+  /* HASH VISUALIZATION */
+  .hash-vis {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .hash-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.7rem;
+    opacity: 0;
+    transform: translateX(-8px);
+    transition: all 0.3s ease;
+  }
+
+  .hash-row.visible {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  .hash-label {
+    width: 52px;
+    color: var(--muted);
+    font-size: 0.6rem;
+    flex-shrink: 0;
+  }
+
+  .hash-arrow {
+    color: var(--muted);
+  }
+
+  .hash-value {
+    font-family: 'DM Mono', monospace;
+    color: var(--accent2);
+    font-weight: 500;
+  }
+
+  .hash-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* INPUT */
+  .word-input {
+    border: 2px solid var(--ink);
+    background: var(--paper);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.9rem;
+    padding: 0.6rem 1rem;
+    width: 100%;
+    outline: none;
+    transition: border-color 0.2s;
+    color: var(--ink);
+  }
+
+  .word-input:focus {
+    border-color: var(--accent);
+  }
+
+  .word-input::placeholder {
+    color: var(--bit-off);
+  }
+
+  .btn-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .btn {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.05em;
+    padding: 0.5rem 1.2rem;
+    border: 2px solid var(--ink);
+    background: transparent;
+    cursor: pointer;
+    transition: all 0.15s;
+    color: var(--ink);
+  }
+
+  .btn:hover { background: var(--ink); color: var(--paper); }
+  .btn.primary { background: var(--ink); color: var(--paper); }
+  .btn.primary:hover { background: var(--accent); border-color: var(--accent); }
+
+  /* WORD CHIPS */
+  .word-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 36px;
+  }
+
+  .chip {
+    font-size: 0.65rem;
+    padding: 3px 10px;
+    border: 1.5px solid var(--ink);
+    border-radius: 2px;
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  /* RESULT */
+  .result-box {
+    border: 2px solid var(--ink);
+    padding: 1rem 1.2rem;
+    min-height: 64px;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    transition: all 0.3s;
+  }
+
+  .result-icon {
+    font-size: 1.4rem;
+    flex-shrink: 0;
+  }
+
+  .result-text {
+    font-size: 0.72rem;
+    line-height: 1.6;
+  }
+
+  .result-verdict {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.1rem;
+    display: block;
+    margin-bottom: 0.2rem;
+  }
+
+  .verdict-no { color: var(--accent); }
+  .verdict-maybe { color: var(--accent2); }
+  .verdict-empty { color: var(--muted); }
+
+  /* EXPLAINER PROSE */
+  .prose {
+    font-size: 0.72rem;
+    line-height: 1.9;
+    color: #3a3530;
+  }
+
+  .prose p + p {
+    margin-top: 0.8rem;
+  }
+
+  .prose strong {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .prose .highlight-term {
+    color: var(--accent);
+    font-style: italic;
+  }
+
+  /* STATS */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    border: 1px solid var(--warm);
+    background: var(--warm);
+    overflow: hidden;
+  }
+
+  .stat-cell {
+    background: var(--paper);
+    padding: 0.8rem 1rem;
+  }
+
+  .stat-num {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.6rem;
+    color: var(--accent);
+    line-height: 1;
+    margin-bottom: 0.2rem;
+  }
+
+  .stat-label {
+    font-size: 0.58rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    line-height: 1.4;
+  }
+
+  /* USES */
+  .use-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .use-item {
+    display: flex;
+    gap: 1rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid var(--warm);
+    align-items: flex-start;
+  }
+
+  .use-num {
+    font-size: 0.6rem;
+    color: var(--accent);
+    font-weight: 500;
+    margin-top: 2px;
+    flex-shrink: 0;
+    width: 18px;
+  }
+
+  .use-text {
+    font-size: 0.68rem;
+    line-height: 1.6;
+    color: #3a3530;
+  }
+
+  .use-text strong {
+    color: var(--ink);
+    display: block;
+    font-weight: 500;
+    margin-bottom: 1px;
+  }
+
+  /* RESPONSIVE */
+  @media (max-width: 700px) {
+    .header { padding: 1.5rem; grid-template-columns: 1fr; }
+    .content { grid-template-columns: 1fr; }
+    .left-col { border-right: none; border-bottom: 2px solid var(--ink); padding: 1.5rem; }
+    .right-col { padding: 1.5rem; }
+    .meta { text-align: left; }
+  }
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-left">
+    <div class="kicker">CS Concept · Probabilistic Data Structures</div>
+    <h1>Bloom <em>Filters</em></h1>
+    <p class="tagline">A data structure that trades certainty for speed and space — it can say "definitely not" or "probably yes", never both wrong at once.</p>
+  </div>
+  <div class="meta">
+    Invented by Burton Howard Bloom<br>
+    Published 1970<br>
+    Space: O(m) bits<br>
+    Query: O(k) time
+  </div>
+</header>
+
+<div class="content">
+  <!-- LEFT COLUMN: Interactive -->
+  <div class="left-col">
+
+    <div>
+      <div class="section-label">Bit Array — m=32 bits, k=3 hash functions</div>
+      <div class="bit-row" id="bitArray"></div>
+      <div class="bit-indices" id="bitIndices"></div>
+    </div>
+
+    <div>
+      <div class="section-label">Hash Functions — simulated h₁, h₂, h₃</div>
+      <div class="hash-vis" id="hashVis">
+        <div style="font-size:0.65rem; color: var(--muted);">Add or check a word to see hashes</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Add to Filter</div>
+      <input type="text" class="word-input" id="addInput" placeholder="type a word…" maxlength="30">
+      <div class="btn-row">
+        <button class="btn primary" onclick="addWord()">Add word</button>
+        <button class="btn" onclick="clearFilter()">Reset filter</button>
+      </div>
+      <div style="margin-top:12px;">
+        <div style="font-size:0.6rem; color:var(--muted); margin-bottom:6px;">Words added:</div>
+        <div class="word-chips" id="wordChips"><span style="font-size:0.62rem;color:var(--muted)">none yet</span></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Query Filter</div>
+      <input type="text" class="word-input" id="queryInput" placeholder="check if word exists…" maxlength="30">
+      <div class="btn-row">
+        <button class="btn primary" onclick="queryWord()">Check</button>
+      </div>
+      <div class="result-box" id="resultBox" style="margin-top:12px;">
+        <span class="result-icon">○</span>
+        <span class="result-text"><span class="result-verdict verdict-empty">Waiting for query</span>Enter a word above and click Check.</span>
+      </div>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat-cell">
+        <div class="stat-num" id="statBitsSet">0</div>
+        <div class="stat-label">Bits set<br>of 32</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-num" id="statWords">0</div>
+        <div class="stat-label">Words<br>added</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-num" id="statFpRate">~0%</div>
+        <div class="stat-label">False positive<br>probability</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-num" id="statMemory">32b</div>
+        <div class="stat-label">Memory used<br>(bloom)</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT COLUMN: Explainer -->
+  <div class="right-col">
+
+    <div>
+      <div class="section-label">The Core Idea</div>
+      <div class="prose">
+        <p>A Bloom filter is a <strong>probabilistic set</strong>. You can add items to it and ask "is this item in the set?" — but its answers have an asymmetric guarantee.</p>
+        <p>If it says <span class="highlight-term">NO</span> → the item is <strong>definitely not</strong> in the set. Zero chance of error.</p>
+        <p>If it says <span class="highlight-term">MAYBE</span> → the item is <em>probably</em> in the set, but there's a small chance of a <strong>false positive</strong>. The item might not actually be there.</p>
+        <p>What makes this useful? It uses a tiny bit array — instead of storing the actual items, it stores only a fingerprint of which bits their hash functions activated.</p>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">How It Works — Step by Step</div>
+      <div class="prose">
+        <p><strong>1. Setup:</strong> Allocate an array of <em>m</em> bits, all set to 0. Choose <em>k</em> independent hash functions.</p>
+        <p><strong>2. Adding an item:</strong> Run it through all <em>k</em> hash functions. Each produces an index. Set those bits to 1.</p>
+        <p><strong>3. Querying:</strong> Hash the word again with the same <em>k</em> functions. If <em>all</em> those bits are 1 → probably present. If <em>any</em> bit is 0 → definitely absent.</p>
+        <p><strong>Why false positives?</strong> Two different words can hash to overlapping positions. When bits get set by other words, a query word might see all its bits lit up — even though it was never added.</p>
+        <p><strong>Why no false negatives?</strong> Once a bit is set to 1, it never goes back to 0. So if an item was added, its bits will always be there.</p>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Real-World Uses</div>
+      <div class="use-list">
+        <div class="use-item">
+          <div class="use-num">01</div>
+          <div class="use-text"><strong>Google Chrome — Safe Browsing</strong>A Bloom filter of known malicious URLs lives locally on your device. If a URL isn't in the filter, Chrome skips the network call entirely.</div>
+        </div>
+        <div class="use-item">
+          <div class="use-num">02</div>
+          <div class="use-text"><strong>Databases (Cassandra, RocksDB)</strong>Before doing an expensive disk lookup, check the Bloom filter: "Is this key even possibly in this SSTable?" If no → skip the whole file.</div>
+        </div>
+        <div class="use-item">
+          <div class="use-num">03</div>
+          <div class="use-text"><strong>Spell Checkers & Autocorrect</strong>A dictionary stored as a Bloom filter takes megabytes instead of gigabytes — fast enough to run on embedded devices.</div>
+        </div>
+        <div class="use-item">
+          <div class="use-num">04</div>
+          <div class="use-text"><strong>Username / Password Uniqueness</strong>Check if a username is "probably taken" instantly without a DB query, then confirm with SQL only on a hit.</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">The Trade-Off Equation</div>
+      <div class="prose">
+        <p>You tune a Bloom filter with three knobs: <strong>m</strong> (bit array size), <strong>k</strong> (hash functions), and <strong>n</strong> (expected items).</p>
+        <p>Optimal false positive rate is roughly: <strong>(1 − e^(−kn/m))^k</strong></p>
+        <p>More bits = fewer false positives. More items = more collisions = more false positives. The sweet spot is where adding more hash functions stops helping and starts saturating the array.</p>
+        <p>The punchline: you can store <strong>1 billion URLs</strong> in about 1.2 GB with a 1% false positive rate. A hash set of the same data would need 20–40× more memory.</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  const M = 32; // bit array size
+  const K = 3;  // hash functions
+  let bits = new Array(M).fill(0);
+  let addedWords = [];
+
+  // Simulated hash functions using djb2-style
+  function hash(str, seed) {
+    let h = seed * 2654435761;
+    for (let i = 0; i < str.length; i++) {
+      h = Math.imul(h ^ str.charCodeAt(i), 0x9e3779b9);
+      h ^= h >>> 16;
+    }
+    return Math.abs(h) % M;
+  }
+
+  function getHashes(word) {
+    return [
+      hash(word, 0x6b756e74),
+      hash(word, 0x64656164),
+      hash(word, 0xbadf00d0),
+    ];
+  }
+
+  function renderBits(highlight = [], fpHighlight = []) {
+    const container = document.getElementById('bitArray');
+    const indices = document.getElementById('bitIndices');
+    container.innerHTML = '';
+    indices.innerHTML = '';
+
+    bits.forEach((b, i) => {
+      const el = document.createElement('div');
+      el.className = 'bit' + (b ? ' on' : '');
+      if (highlight.includes(i)) el.classList.add('highlight');
+      if (fpHighlight.includes(i)) el.classList.add('false-positive');
+      el.textContent = b;
+      container.appendChild(el);
+
+      const idx = document.createElement('div');
+      idx.className = 'bit-index';
+      idx.textContent = i;
+      indices.appendChild(idx);
+    });
+  }
+
+  function renderHashes(word, hashes, colors) {
+    const vis = document.getElementById('hashVis');
+    vis.innerHTML = '';
+    const dotColors = ['#c94f1a', '#2a6e8c', '#4a8c2a'];
+    hashes.forEach((h, i) => {
+      const row = document.createElement('div');
+      row.className = 'hash-row';
+      const dot = document.createElement('div');
+      dot.className = 'hash-dot';
+      dot.style.background = dotColors[i];
+      const label = document.createElement('div');
+      label.className = 'hash-label';
+      label.textContent = `h${i+1}("${word.slice(0,6)}")`;
+      const arrow = document.createElement('span');
+      arrow.className = 'hash-arrow';
+      arrow.textContent = '→';
+      const val = document.createElement('span');
+      val.className = 'hash-value';
+      val.textContent = `bit[${h}]`;
+      row.appendChild(dot);
+      row.appendChild(label);
+      row.appendChild(arrow);
+      row.appendChild(val);
+      vis.appendChild(row);
+      requestAnimationFrame(() => {
+        setTimeout(() => row.classList.add('visible'), i * 120);
+      });
+    });
+  }
+
+  function updateStats() {
+    const bitsSet = bits.filter(b => b).length;
+    document.getElementById('statBitsSet').textContent = bitsSet;
+    document.getElementById('statWords').textContent = addedWords.length;
+    // False positive probability: (1 - e^(-kn/m))^k
+    const n = addedWords.length;
+    const fp = n === 0 ? 0 : Math.pow(1 - Math.exp(-K * n / M), K);
+    document.getElementById('statFpRate').textContent = (fp * 100).toFixed(1) + '%';
+    document.getElementById('statMemory').textContent = '32b';
+  }
+
+  function renderChips() {
+    const container = document.getElementById('wordChips');
+    if (addedWords.length === 0) {
+      container.innerHTML = '<span style="font-size:0.62rem;color:var(--muted)">none yet</span>';
+    } else {
+      container.innerHTML = addedWords.map(w => `<span class="chip">${w}</span>`).join('');
+    }
+  }
+
+  function addWord() {
+    const input = document.getElementById('addInput');
+    const word = input.value.trim().toLowerCase();
+    if (!word) return;
+
+    const hashes = getHashes(word);
+    hashes.forEach(h => { bits[h] = 1; });
+
+    if (!addedWords.includes(word)) addedWords.push(word);
+    renderBits(hashes);
+    renderHashes(word, hashes);
+    renderChips();
+    updateStats();
+    input.value = '';
+
+    // Flash result
+    document.getElementById('resultBox').innerHTML = `
+      <span class="result-icon">＋</span>
+      <span class="result-text"><span class="result-verdict" style="color:var(--accent3)">Added</span>"${word}" written to bits ${hashes.join(', ')}.</span>
+    `;
+  }
+
+  function queryWord() {
+    const input = document.getElementById('queryInput');
+    const word = input.value.trim().toLowerCase();
+    if (!word) return;
+
+    const hashes = getHashes(word);
+    const allSet = hashes.every(h => bits[h] === 1);
+    const definitelyAdded = addedWords.includes(word);
+
+    renderHashes(word, hashes);
+
+    if (!allSet) {
+      // Definitely not present
+      renderBits(hashes);
+      document.getElementById('resultBox').innerHTML = `
+        <span class="result-icon">✕</span>
+        <span class="result-text"><span class="result-verdict verdict-no">Definitely NOT in set</span>At least one of bits ${hashes.join(', ')} is 0. Guaranteed absence — no false negative possible.</span>
+      `;
+    } else if (definitelyAdded) {
+      // True positive
+      renderBits(hashes);
+      document.getElementById('resultBox').innerHTML = `
+        <span class="result-icon">✓</span>
+        <span class="result-text"><span class="result-verdict verdict-maybe">Probably present</span>All bits ${hashes.join(', ')} are 1, and we know this word was added. True positive.</span>
+      `;
+    } else {
+      // False positive!
+      renderBits([], hashes);
+      document.getElementById('resultBox').innerHTML = `
+        <span class="result-icon">⚠</span>
+        <span class="result-text"><span class="result-verdict verdict-maybe">False Positive!</span>All bits ${hashes.join(', ')} are 1, but "${word}" was never added. Those bits were set by other words — a collision!</span>
+      `;
+    }
+  }
+
+  function clearFilter() {
+    bits = new Array(M).fill(0);
+    addedWords = [];
+    document.getElementById('hashVis').innerHTML = '<div style="font-size:0.65rem; color: var(--muted);">Add or check a word to see hashes</div>';
+    document.getElementById('resultBox').innerHTML = `
+      <span class="result-icon">○</span>
+      <span class="result-text"><span class="result-verdict verdict-empty">Waiting for query</span>Filter reset. Add some words.</span>
+    `;
+    renderBits();
+    renderChips();
+    updateStats();
+  }
+
+  // Enter key support
+  document.getElementById('addInput').addEventListener('keydown', e => { if (e.key === 'Enter') addWord(); });
+  document.getElementById('queryInput').addEventListener('keydown', e => { if (e.key === 'Enter') queryWord(); });
+
+  // Init
+  renderBits();
+  updateStats();
+</script>
+
+</body>
+</html>
